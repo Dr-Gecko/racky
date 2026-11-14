@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Racky</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='2' y='1' width='12' height='14' rx='1.5' fill='%231f2329'/><rect x='4' y='3' width='8' height='2' fill='%235b8cff'/><rect x='4' y='7' width='8' height='2' fill='%2322a06b'/><rect x='4' y='11' width='8' height='2' fill='%23e8a33d'/></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="logo"></span>Racky</div>
+    <div class="rack-pick">
+      <select id="rackSelect" aria-label="Rack"></select>
+      <button data-action="edit-rack" id="rackSettingsBtn" title="Rack settings">Settings</button>
+      <button data-action="new-rack">+ Rack</button>
+    </div>
+    <nav class="tabs">
+      <button data-tab="rack">Rack</button>
+      <button data-tab="devices">Devices</button>
+      <button data-tab="cables">Cables</button>
+    </nav>
+    <div class="spacer"></div>
+    <span id="status" class="status"></span>
+    <button data-action="undo" id="undoBtn" title="Undo (Ctrl/Cmd+Z)">Undo</button>
+    <button data-action="redo" id="redoBtn" title="Redo (Ctrl/Cmd+Shift+Z)">Redo</button>
+    <button data-action="export" title="Download everything (racks, shelves, devices, cables and your custom device models) as JSON">Export</button>
+    <button data-action="models" title="Import, export and manage custom device models">Models</button>
+    <button data-action="import" title="Replace all data from a JSON export">Import</button>
+    <input type="file" id="importFile" accept=".json,application/json" hidden>
+    <input type="file" id="modelFile" accept=".json,application/json" hidden>
+  </header>
+  <main id="view"></main>
+  <dialog id="dlg"></dialog>
+  <script src="seed-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

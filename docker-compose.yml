@@ -1,0 +1,20 @@
+# Self-host Racky: a static web app served by nginx.
+#   docker compose up -d     →  http://localhost:8080
+# Change the left-hand port below to serve it somewhere else (e.g. "80:80").
+# Racky keeps its data in each visitor's browser, so this container stores nothing and needs no volumes for data.
+services:
+  racky:
+    image: nginx:1.27-alpine
+    container_name: racky
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      - ./index.html:/usr/share/nginx/html/index.html:ro
+      - ./app.js:/usr/share/nginx/html/app.js:ro
+      - ./style.css:/usr/share/nginx/html/style.css:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
