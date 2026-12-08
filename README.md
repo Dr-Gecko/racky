@@ -14,7 +14,7 @@ To reach it from other machines, put the folder on any static host (GitHub Pages
 docker compose up -d
 ```
 
-Then open http://localhost:8080. This serves the three app files (`index.html`, `app.js`, `style.css`) with nginx, using `nginx.conf` for caching. To use another port, change `"8080:80"` in `docker-compose.yml`. The container stores no data, because everything lives in each visitor's browser. To update, replace the files; nginx serves the new ones on the next page load.
+Then open http://localhost:8080. This serves the three app files (`index.html`, `app.js`, `style.css`) with nginx. To use another port, change `"8080:80"` in `docker-compose.yml`. The container stores no data, because everything lives in each visitor's browser. To update, replace the files; nginx serves the new ones on the next page load.
 
 ## Versions and updates
 
@@ -23,8 +23,6 @@ The version is in `VERSION` and shows in the footer. `index.html` loads every fi
 - **Automatic:** the pre-commit hook in `.githooks/` bumps the patch version (1.0.3 → 1.0.4) and re-stamps `index.html` whenever a commit changes app files. Turn it on once per clone with `git config core.hooksPath .githooks` (needs Node). Commits that only touch the README, scripts or Docker files don't bump.
 - **By hand:** `node scripts/version.mjs minor` (or `major`, `patch`, or an exact `2.0.0`). If `VERSION` is already in the commit, the hook leaves it alone.
 - **Check:** `node scripts/version.mjs check` fails if any file in `index.html` is missing the current `?v=`. New `<script src>` or `<link href>` files are picked up automatically.
-
-The Docker setup's `nginx.conf` makes browsers recheck `index.html` on every load and cache the versioned files for a year.
 
 ## Where your data lives
 

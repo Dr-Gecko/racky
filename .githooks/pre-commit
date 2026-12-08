@@ -5,7 +5,7 @@ set -e
 staged=$(git diff --cached --name-only --diff-filter=ACMRD)
 [ -z "$staged" ] && exit 0
 
-app_changed=$(printf '%s\n' "$staged" | grep -Ev '^(VERSION|README\.md|\.githooks/|scripts/|\.gitignore|docker-compose\.yml|nginx\.conf)' || true)
+app_changed=$(printf '%s\n' "$staged" | grep -Ev '^(VERSION|README\.md|\.githooks/|scripts/|\.gitignore|docker-compose\.yml)' || true)
 version_staged=$(printf '%s\n' "$staged" | grep -x 'VERSION' || true)
 
 if [ -n "$app_changed" ] && [ -z "$version_staged" ]; then
