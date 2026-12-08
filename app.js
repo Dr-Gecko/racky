@@ -153,6 +153,8 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = (p) => `${p}_${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-4)}`;
 const clone = (o) => JSON.parse(JSON.stringify(o));
+/* set by scripts/version.mjs from the VERSION file */
+const APP_VERSION = document.querySelector('meta[name="app-version"]')?.content || 'dev';
 
 /* ---------------- state ---------------- */
 let db = null;
@@ -384,6 +386,10 @@ function normalize(data) {
 }
 
 function load() {
+  const ver = $('#appVersion');
+  if (ver) ver.textContent = `v${APP_VERSION}`;
+  const year = $('#copyYear');
+  if (year) year.textContent = new Date().getFullYear();
   let data = null;
   try { data = JSON.parse(localStorage.getItem('racky-data')); } catch { data = null; }
   db = normalize(data);
@@ -1127,7 +1133,7 @@ function saveAsModel(d) {
 function exportData() {
   const used = new Set(db.devices.map((d) => d.templateId).filter(Boolean));
   return {
-    app: 'racky', exportedAt: new Date().toISOString(),
+    app: 'racky', appVersion: APP_VERSION, exportedAt: new Date().toISOString(),
     ...clone(db),
     library: clone(db.library || []),
     usedBuiltinModels: LIBRARY.filter((m) => used.has(m.id)).map(compactModel),

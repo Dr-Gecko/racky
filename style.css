@@ -77,6 +77,14 @@ h2, h3, h4 { margin: 0; }
     linear-gradient(#22a06b,#22a06b) 4px 9px/10px 3px no-repeat,
     linear-gradient(#e8a33d,#e8a33d) 4px 14px/10px 3px no-repeat, #2a2e36;
 }
+.foot {
+  display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center;
+  padding: 6px 14px; background: var(--panel); border-top: 1px solid var(--border); font-size: 12px; color: var(--muted);
+}
+.foot .ver { font-family: var(--mono); }
+.foot .copy, .foot .gh { margin-left: 12px; padding-left: 14px; border-left: 1px solid var(--border); }
+.foot .gh { display: inline-flex; color: var(--muted); }
+.foot .gh:hover { color: var(--text); }
 .rack-pick { display: flex; gap: 6px; align-items: center; }
 .rack-pick select { width: auto; min-width: 160px; }
 .tabs { display: flex; gap: 2px; background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 2px; margin-left: 8px; }

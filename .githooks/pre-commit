@@ -1,0 +1,15 @@
+#!/bin/sh
+# Bump the patch version when a commit changes app files, unless VERSION is already part of the commit
+# (bump it yourself with `node scripts/version.mjs minor` for bigger releases). Skip once with: git commit --no-verify
+set -e
+staged=$(git diff --cached --name-only --diff-filter=ACMRD)
+[ -z "$staged" ] && exit 0
+
+app_changed=$(printf '%s\n' "$staged" | grep -Ev '^(VERSION|README\.md|\.githooks/|scripts/|\.gitignore|docker-compose\.yml|nginx\.conf)' || true)
+version_staged=$(printf '%s\n' "$staged" | grep -x 'VERSION' || true)
+
+if [ -n "$app_changed" ] && [ -z "$version_staged" ]; then
+  node scripts/version.mjs patch
+  git add VERSION index.html
+fi
+node scripts/version.mjs check
