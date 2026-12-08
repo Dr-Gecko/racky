@@ -29,6 +29,7 @@ Everything is saved automatically in **this browser's local storage**. That mean
 ## Features
 
 - **Rack elevation**: visual front view with U numbers. Click an empty `+` slot to add a device there, or drag devices to move them. A green or red ghost shows whether a spot fits.
+- **Front and rear views**: switch the rack between **Front**, **Rear** and **Both** (side by side) to plan each face. Seen from the rear, left and right are swapped, as when you stand behind the rack. Each device has a *Mounting*: full depth, which shows on both faces, or half depth on the front or rear rails. A front device and a rear device can share the same U, and a faint outline shows what sits on the other face. Each port is on the front or the rear of its device (set it for all ports in the device dialog, or per port under *Port hardware*). Each view shows only the ports facing you: a server's NICs and power appear on the rear view. A patch panel shows its front cables on the front view and its rear cables on the rear view, numbered right to left from behind. Dragging a half-depth device onto the other face moves it to those rails.
 - **Shelves beside the rack**: click **+ Shelf** under the rack to add a free-standing shelf with 1–12 levels. Computers and other gear sit on its levels, drawn as towers left to right with numbered spots. Drag them to change level or order. A device's location reads like "Wire shelf · level 2 · spot 3". You can also pick a shelf as the *Location* in the device dialog.
 - **0U / off-rack areas**: side-mounted PDUs, plus wall jacks, desks and APs elsewhere in the building, so cable runs can end outside the rack.
 - **Device model library** with real port layouts: Firewalla Gold Plus SFP, Firewalla Gold Plus, UniFi Dream Machine SE, UniFi Cloud Key Gen2 Plus, UniFi Cable Internet (UCI) modem, UniFi USW Pro Max 16, plus generic PC towers (1G, 2.5G, onboard + add-in NIC) and 24/48-port patch panels. Pick one in the *Device model* dropdown when adding a device. Rack faceplates show each port group with its connector shape: RJ45, SFP+, coax. Use **Save as model** on any device to add your own gear to the library.
@@ -36,6 +37,7 @@ Everything is saved automatically in **this browser's local storage**. That mean
 - **Ports**: per-device port count, name prefix (`eth`, `Gi1/0/`, `Outlet `…) and per-port labels ("Office 101").
 - **Patch panels** have a **front** and a **rear** on every port. Path trace follows a connection through any number of panels, for example wall jack → panel rear → panel front → switch.
 - **Cables**: label (auto-numbered `C-001`…), type, color, length and notes. Ports already in use are blocked.
+- **IP addresses**: give each device an IP or hostname. Type it right in the device panel (Enter to save) or in the device dialog. IPs show on the rack faceplates, shelves and chips. The Devices table can sort by IP (numeric, so `.2` comes before `.10`), and duplicate IPs are flagged.
 - **Multiple racks**, with cables that cross between them.
 - Device and cable tables with filtering and CSV export, JSON export/import, and undo/redo (Ctrl/Cmd+Z).
 
@@ -77,6 +79,6 @@ A file can be one model, a list of models, or `{ "models": [ ... ] }`:
 | `id` | no | Stable id. Re-importing the same id (or the same vendor + model) updates instead of duplicating |
 | `ports[]` | no | One entry per port, or `count` identical ports in a row |
 
-Port entries take `name` (`{n}` becomes the port number, which starts at `start` or follows on from the previous ports), `kind` (`rj45`, `sfp`/`sfp+`, `coax`, `console`, `usb`, `power`, `other`), `speed`, `poe` and `role`. Each entry is its own block on the faceplate unless you set `group` numbers yourself. `rows` sets how many rows of ports that block has.
+Port entries take `name` (`{n}` becomes the port number, which starts at `start` or follows on from the previous ports), `kind` (`rj45`, `sfp`/`sfp+`, `coax`, `console`, `usb`, `power`, `other`), `speed`, `poe`, `role` and `side` (`front`, the default, or `rear` for ports on the back of the device). Each entry is its own block on the faceplate unless you set `group` numbers yourself. `rows` sets how many rows of ports that block has.
 
 Models that have mistakes are skipped with a reason. The rest still import.
