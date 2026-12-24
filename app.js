@@ -39,8 +39,10 @@ const TYPES = {
   other:        { label: 'Other',             color: '#0ea5e9', ports: 4,  height: 1 },
 };
 const CABLE_TYPES = ['Cat5e', 'Cat6', 'Cat6a', 'Cat8', 'Fiber SM', 'Fiber MM', 'DAC', 'AOC', 'Coax', 'Power', 'Console', 'USB', 'HDMI', 'Other'];
+// Typical top speed for each cable type, shown in the cable Type dropdown.
+const CABLE_SPEEDS = { Cat5e: '1G', Cat6: '10G up to 55 m', Cat6a: '10G', Cat8: '40G up to 30 m', 'Fiber SM': '100G+', 'Fiber MM': '100G', DAC: '10–100G, short runs', AOC: '10–400G', HDMI: '48 Gbps (HDMI 2.1)' };
 
-const PORT_KINDS = { rj45: 'RJ45', sfp: 'SFP/SFP+', coax: 'Coax', console: 'Console', usb: 'USB', power: 'Power', other: 'Other' };
+const PORT_KINDS = { rj45: 'RJ45', sfp: 'SFP/SFP+', coax: 'Coax', console: 'Console', usb: 'USB', hdmi: 'HDMI', power: 'Power', other: 'Other' };
 const FACES = { dark: 'Dark', silver: 'Silver / white' };
 
 /* Real-world device models. Port order = the device's own port numbering.
@@ -139,6 +141,23 @@ const LIBRARY = [
     ports: seq(48, 1, (n) => `Port ${n}`, { kind: 'rj45', speed: '' }, 0),
   },
 ];
+/* Firewalla Gold Rack Mount: holds one Gold-series unit in 1U, with 8 keystone slots on each side of it
+ * (left: 8 keystones, then the Firewalla, then 8 more). Keystones pass through front ↔ rear like a patch panel.
+ * The Firewalla keeps its own port numbers, so cables match the standalone model. */
+for (const baseId of ['firewalla-gold-plus-sfp', 'firewalla-gold-plus']) {
+  const i = LIBRARY.findIndex((m) => m.id === baseId);
+  const base = LIBRARY[i];
+  const groups = Math.max(...base.ports.map((x) => x.group)) + 1;
+  const keystones = (start, group) => seq(8, start, (n) => `Keystone ${n}`, { kind: 'rj45', speed: '', through: true }, group);
+  LIBRARY.splice(i + 1, 0, {
+    id: `${baseId}-rack-mount`, vendor: 'Firewalla', model: `${base.model} in Gold Rack Mount (16 keystones)`, short: base.short,
+    type: 'firewall', height: 1, face: base.face, rows: [1, ...base.rows, 1],
+    notes: `Firewalla Gold Rack Mount: 1U, holds one ${base.model}, with 8 keystone slots on each side (keystones 1–8 left, 9–16 right). `
+      + 'Keystones pass through front ↔ rear like a patch panel; connect cables to their front or rear. '
+      + `${base.model}: ${base.notes.split('. ')[0]}.`,
+    ports: [...base.ports.map((x) => ({ ...x, group: x.group + 1 })), ...keystones(1, 0), ...keystones(9, groups + 1)],
+  });
+}
 const allModels = () => [...LIBRARY, ...(db.library || []).map((m) => ({ ...m, custom: true }))];
 const findModel = (id) => allModels().find((m) => m.id === id);
 const CABLE_COLORS = [
@@ -153,7 +172,7 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = (p) => `${p}_${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-4)}`;
 const clone = (o) => JSON.parse(JSON.stringify(o));
-/* set by scripts/version.mjs from the VERSION file */
+/* the version in index.html's app-version meta tag (kept up to date by .githooks/pre-commit) */
 const APP_VERSION = document.querySelector('meta[name="app-version"]')?.content || 'dev';
 
 /* ---------------- state ---------------- */
@@ -188,7 +207,10 @@ function unshelve(d) {
 }
 const typeOf = (d) => TYPES[d.type] || TYPES.other;
 const devColor = (d) => d.color || typeOf(d).color;
-const hasRear = (d) => d?.type === 'patch-panel';
+/* Pass-through ports (patch panel ports, keystone slots) have a front and a rear, and path traces go through them. */
+const portThrough = (d, p) => d?.type === 'patch-panel' || !!d?.ports?.[p - 1]?.through;
+/* the device has at least one pass-through port */
+const hasRear = (d) => d?.type === 'patch-panel' || !!d?.ports?.some((x) => x?.through);
 /* Front / rear: where a device mounts, and which face each of its ports is on. */
 const MOUNTS = { full: 'Full depth (front and rear)', front: 'Half depth, front rails', rear: 'Half depth, rear rails' };
 const FACE_NAMES = { front: 'Front', rear: 'Rear' };
@@ -201,7 +223,7 @@ const deviceSideFrom = (d, face) => (mountOf(d) === 'rear' ? (face === 'front' ?
 /* ports drawn on a face of the rack: patch panels show every port on both sides, other gear only the ports on
  * the side of the device that faces you ('any' = every port) */
 const facePorts = (d, face) => Array.from({ length: d.portCount }, (_, i) => i + 1)
-  .filter((p) => face === 'any' || hasRear(d) || portSide(d, p) === deviceSideFrom(d, face));
+  .filter((p) => face === 'any' || portThrough(d, p) || portSide(d, p) === deviceSideFrom(d, face));
 /* 'front' | 'rear' | 'mixed' for a device's ports */
 function portsSideSummary(d) {
   const sides = new Set(Array.from({ length: d.portCount }, (_, i) => portSide(d, i + 1)));
@@ -258,7 +280,7 @@ function epText(ep, withLabel = true) {
   const d = dev(ep.d);
   if (!d) return '(missing device)';
   let t = `${d.name} · ${portName(d, ep.p)}`;
-  if (hasRear(d)) t += ` (${ep.s})`;
+  if (portThrough(d, ep.p)) t += ` (${ep.s})`;
   const l = d.portLabels?.[ep.p];
   if (withLabel && l) t += ` “${l}”`;
   return t;
@@ -288,7 +310,7 @@ function firstFree(r, h, ignoreId, mount = 'full') {
 }
 function usedPorts(d) {
   let n = 0;
-  for (let p = 1; p <= d.portCount; p++) if (cableAt(d.id, p, 'front') || (hasRear(d) && cableAt(d.id, p, 'rear'))) n++;
+  for (let p = 1; p <= d.portCount; p++) if (cableAt(d.id, p, 'front') || (portThrough(d, p) && cableAt(d.id, p, 'rear'))) n++;
   return n;
 }
 function nextCableLabel() {
@@ -311,7 +333,7 @@ function walk(start) {
     seen.add(c.id);
     const other = otherEnd(c, cur);
     hops.push({ cable: c, ep: other });
-    if (!hasRear(dev(other.d))) break;
+    if (!portThrough(dev(other.d), other.p)) break;
     cur = { d: other.d, p: other.p, s: other.s === 'front' ? 'rear' : 'front' };
   }
   return hops;
@@ -319,7 +341,7 @@ function walk(start) {
 function fullTrace(devId, p) {
   const d = dev(devId);
   const fwd = walk({ d: devId, p, s: 'front' });
-  const back = hasRear(d) ? walk({ d: devId, p, s: 'rear' }) : [];
+  const back = portThrough(d, p) ? walk({ d: devId, p, s: 'rear' }) : [];
   const seq = [];
   for (let i = back.length - 1; i >= 0; i--) {
     seq.push({ kind: 'port', ...back[i].ep });
@@ -340,6 +362,7 @@ function cleanPort(s) {
   if (s.poe) o.poe = String(s.poe);
   if (s.role) o.role = String(s.role);
   if (s.side === 'rear') o.side = 'rear';
+  if (s.through === true || s.through === 'true') o.through = true;
   return o;
 }
 function normalize(data) {
@@ -558,19 +581,20 @@ function portDots(d, face = 'front') {
   if (!d.portCount) return '';
   const show = new Set(facePorts(d, face));
   if (!show.size) return '';
-  const s = hasRear(d) && face !== 'any' ? deviceSideFrom(d, face) : 'front';
+  const seen = face === 'any' ? 'front' : deviceSideFrom(d, face);
+  const sideOf = (p) => (portThrough(d, p) ? seen : 'front');
   let budget = 64; // keep huge port counts from overflowing the block
   const groups = portGroups(d).map((g) => {
     const ports = g.ports.filter((p) => show.has(p)).slice(0, Math.max(0, budget));
     budget -= ports.length;
     if (!ports.length) return '';
     const h = ports.map((p) => {
-      const c = cableAt(d.id, p, s) || (hasRear(d) && face === 'any' ? cableAt(d.id, p, 'rear') : null);
+      const c = cableAt(d.id, p, sideOf(p)) || (portThrough(d, p) && face === 'any' ? cableAt(d.id, p, 'rear') : null);
       return `<i class="k-${portKind(d, p)} ${c ? 'on' : ''}" data-pd="${d.id}" data-pp="${p}" ${c ? `data-hp style="--pc:${esc(c.color)}"` : ''}></i>`;
     }).join('');
     return `<div class="pg" style="--rows:${Math.min(g.rows, d.height * 2)}">${h}</div>`;
   }).join('');
-  return `<div class="dots ${hasRear(d) && s === 'rear' ? 'mirror' : ''}">${groups}</div>`;
+  return `<div class="dots ${hasRear(d) && seen === 'rear' ? 'mirror' : ''}">${groups}</div>`;
 }
 
 function chip(d) {
@@ -659,10 +683,11 @@ function openShelfDialog(sh) {
         if (t.rackId) ui.rackId = t.rackId;
       });
     },
-    onClick(e) {
+    async onClick(e) {
       if (e.target.closest('[data-dlg]')?.dataset.dlg !== 'delete-shelf') return;
       const n = db.devices.filter((d) => d.shelfId === sh.id).length;
-      if (!confirm(`Delete shelf “${sh.name}”?${n ? ` Its ${n} device(s) and their cables are kept and moved to “Not in a rack”.` : ''}`)) return;
+      if (!await ask(n ? `Its ${n} device(s) and their cables are kept and moved to “Not in a rack”.` : 'The shelf is empty.',
+        { title: `Delete shelf “${sh.name}”?`, confirmText: 'Delete shelf', danger: true })) return;
       dlg.close();
       mutate(() => {
         db.devices.forEach((d) => { if (d.shelfId === sh.id) d.shelfId = null; });
@@ -710,7 +735,7 @@ function rackSummary(r) {
 function deviceDetail(d) {
   const r = rack(d.rackId);
   const sideTxt = { front: 'on the front', rear: 'on the rear', mixed: 'front and rear' }[portsSideSummary(d)];
-  const mounting = r && d.u != null ? `${MOUNTS[mountOf(d)]}${d.portCount && !hasRear(d) ? ` · ports ${sideTxt}` : ''}` : '';
+  const mounting = r && d.u != null ? `${MOUNTS[mountOf(d)]}${d.portCount && d.type !== 'patch-panel' ? ` · ports ${sideTxt}` : ''}` : '';
   const meta = [['Mounting', mounting], ['Model', d.model], ['Serial', d.serial], ['Notes', d.notes]].filter(([, v]) => v);
   const dupes = ipDupes(d.ip, d.id);
   return `<div class="card">
@@ -737,8 +762,8 @@ function deviceDetail(d) {
 }
 
 function portsSection(d) {
-  const panel = hasRear(d);
   const tile = (p) => {
+    const panel = portThrough(d, p);
     const f = cableAt(d.id, p, 'front');
     const rr = panel ? cableAt(d.id, p, 'rear') : null;
     const label = d.portLabels?.[p];
@@ -757,12 +782,12 @@ function portsSection(d) {
     ? `<div class="port-groups">${groups.map((g) => `<div class="port-group"><div class="pg-h">${esc(groupLabel(d, g.ports) || 'Ports')}</div>
         <div class="ports" style="grid-template-columns:repeat(${Math.min(g.ports.length, 12)}, 44px)">${g.ports.map(tile).join('')}</div></div>`).join('')}</div>`
     : `<div class="ports">${groups[0].ports.map(tile).join('')}</div>`;
-  return `<div class="section-h"><h3>Ports</h3><span class="legend">${usedPorts(d)}/${d.portCount} in use${panel ? ' · top bar = rear, bottom bar = front' : ''} · dot = has label${!panel && portsSideSummary(d) !== 'front' ? ' · R = on the rear' : ''}</span></div>
+  return `<div class="section-h"><h3>Ports</h3><span class="legend">${usedPorts(d)}/${d.portCount} in use${hasRear(d) ? ' · pass-through ports: top bar = rear, bottom bar = front' : ''} · dot = has label${d.type !== 'patch-panel' && portsSideSummary(d) !== 'front' ? ' · R = on the rear' : ''}</span></div>
     ${body}`;
 }
 
 function portDetail(d, p) {
-  const sides = hasRear(d) ? ['front', 'rear'] : ['front'];
+  const sides = portThrough(d, p) ? ['front', 'rear'] : ['front'];
   const rows = sides.map((s) => {
     const ep = { d: d.id, p, s };
     const c = cableAt(d.id, p, s);
@@ -787,7 +812,7 @@ function portDetail(d, p) {
     const tr = rack(td.rackId);
     return `<li class="tp ${it.self ? 'self' : ''}"><a data-action="goto" data-d="${td.id}" data-p="${it.p}">${esc(td.name)}</a> ·
       ${esc(portName(td, it.p))}${td.portLabels?.[it.p] ? ` “${esc(td.portLabels[it.p])}”` : ''}
-      <small>${tr ? esc(tr.name) + ' ' : ''}${uRange(td)}${hasRear(td) ? ' · passes front ↔ rear' : ''}</small></li>`;
+      <small>${tr ? esc(tr.name) + ' ' : ''}${uRange(td)}${portThrough(td, it.p) ? ' · passes front ↔ rear' : ''}</small></li>`;
   }).join('')}</ol></div>` : '';
 
   const def = portDef(d, p) || { name: '', kind: 'rj45', speed: '' };
@@ -805,7 +830,8 @@ function portDetail(d, p) {
         <label>PoE<input data-port-field="poe" value="${esc(def.poe || '')}" placeholder="PoE, PoE+, PoE++"></label>
         <label>Role<input data-port-field="role" value="${esc(def.role || '')}" placeholder="WAN, LAN, uplink…"></label>
         <label>Faceplate group<input type="number" min="1" data-port-field="group" value="${(def.group ?? 0) + 1}"></label>
-        ${hasRear(d) ? '' : `<label>Side of device<select data-port-field="side">${['front', 'rear'].map((k) => `<option value="${k}" ${k === portSide(d, p) ? 'selected' : ''}>${FACE_NAMES[k]}</option>`).join('')}</select></label>`}
+        ${d.type === 'patch-panel' ? '' : `<label title="Keystone slots and other ports with a front and a rear: cables connect to either, and traces pass through">Pass-through<select data-port-field="through">${[['no', 'No'], ['yes', 'Yes, front + rear']].map(([k, l]) => `<option value="${k}" ${(k === 'yes') === !!def.through ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`}
+        ${portThrough(d, p) ? '' : `<label>Side of device<select data-port-field="side">${['front', 'rear'].map((k) => `<option value="${k}" ${k === portSide(d, p) ? 'selected' : ''}>${FACE_NAMES[k]}</option>`).join('')}</select></label>`}
       </div>
     </details>
   </div>`;
@@ -821,7 +847,7 @@ function connectionsCard(d) {
   }).sort((x, y) => x.mine.p - y.mine.p || x.mine.s.localeCompare(y.mine.s));
   return `<div class="card"><h3 style="margin-bottom:8px">Connections (${cs.length})</h3>
     <table class="compact"><thead><tr><th>Port</th><th>Connected to</th><th>Cable</th></tr></thead><tbody>
-    ${rows.map(({ mine, o, c }) => `<tr><td><a data-action="goto" data-d="${d.id}" data-p="${mine.p}">${esc(portName(d, mine.p))}${hasRear(d) ? ` (${mine.s})` : ''}</a></td>
+    ${rows.map(({ mine, o, c }) => `<tr><td><a data-action="goto" data-d="${d.id}" data-p="${mine.p}">${esc(portName(d, mine.p))}${portThrough(d, mine.p) ? ` (${mine.s})` : ''}</a></td>
       <td><a data-action="goto" data-d="${o.d}" data-p="${o.p}">${esc(epText(o))}</a></td>
       <td><span class="swatch" style="background:${esc(c.color)}"></span> ${esc(cableDesc(c))}</td></tr>`).join('')}
     </tbody></table></div>`;
@@ -877,6 +903,30 @@ function cableRows() {
 
 /* ---------------- dialogs ---------------- */
 const dlg = $('#dlg');
+/* ---------------- confirmations (SweetAlert2) ----------------
+ * vendor/sweetalert2.all.min.js. Enter confirms, Escape cancels. When a form dialog is open the popup is
+ * placed inside it, so it shows above it. Falls back to the browser's own boxes if the library didn't load. */
+const swalOpts = (danger) => ({
+  target: dlg.open ? dlg : 'body', theme: 'auto', buttonsStyling: false, reverseButtons: true,
+  focusConfirm: true, allowEnterKey: true, returnFocus: true,
+  customClass: { popup: 'racky-swal', confirmButton: danger ? 'danger-fill' : 'primary', cancelButton: '', input: 'racky-swal-input' },
+});
+async function ask(text, { title = 'Are you sure?', confirmText = 'OK', danger = false } = {}) {
+  if (!window.Swal) return confirm(`${title}\n\n${text}`);
+  const r = await Swal.fire({ ...swalOpts(danger), title, text, icon: danger ? 'warning' : 'question', showCancelButton: true, confirmButtonText: confirmText });
+  return r.isConfirmed;
+}
+async function tell(text, { title = '', icon = 'error' } = {}) {
+  if (!window.Swal) { alert(text); return; }
+  await Swal.fire({ ...swalOpts(false), title, text, icon });
+}
+async function askText(title, value = '', { confirmText = 'OK', text = '' } = {}) {
+  if (!window.Swal) return prompt(title, value);
+  const r = await Swal.fire({ ...swalOpts(false), title, text, input: 'text', inputValue: value, showCancelButton: true, confirmButtonText: confirmText });
+  return r.isConfirmed ? r.value : null;
+}
+const swalOpen = () => !!window.Swal?.isVisible();
+
 let dlgHandlers = {};
 
 function openDialog(title, body, { onSubmit, onChange, onClick, submitLabel = 'Save', extraFooter = '' }) {
@@ -891,9 +941,9 @@ function openDialog(title, body, { onSubmit, onChange, onClick, submitLabel = 'S
   const af = $('[autofocus]', dlg);
   if (af) { af.focus(); af.select?.(); }
 }
-dlg.addEventListener('submit', (e) => {
+dlg.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const err = dlgHandlers.onSubmit?.(e.target);
+  const err = await dlgHandlers.onSubmit?.(e.target);
   if (err) $('#dlgErr').textContent = err;
   else dlg.close();
 });
@@ -901,6 +951,7 @@ dlg.addEventListener('click', (e) => {
   if (e.target === dlg || e.target.closest('[data-close]')) { dlg.close(); return; }
   dlgHandlers.onClick?.(e, $('form', dlg));
 });
+dlg.addEventListener('cancel', (e) => { if (swalOpen()) e.preventDefault(); });
 dlg.addEventListener('change', (e) => dlgHandlers.onChange?.(e, $('form', dlg)));
 dlg.addEventListener('input', (e) => dlgHandlers.onChange?.(e, $('form', dlg)));
 
@@ -933,11 +984,12 @@ function openRackDialog(r) {
         }
       });
     },
-    onClick(e) {
+    async onClick(e) {
       const a = e.target.closest('[data-dlg]')?.dataset.dlg;
       if (a === 'delete-rack') {
         const n = db.devices.filter((d) => d.rackId === r.id).length;
-        if (!confirm(`Delete rack “${r.name}”?${n ? ` Its ${n} device(s) and their cables are kept and moved to “Not in a rack”.` : ''}`)) return;
+        if (!await ask(n ? `Its ${n} device(s) and their cables are kept and moved to “Not in a rack”.` : 'The rack is empty.',
+          { title: `Delete rack “${r.name}”?`, confirmText: 'Delete rack', danger: true })) return;
         dlg.close();
         mutate(() => {
           db.devices.forEach((d) => { if (d.rackId === r.id) { d.rackId = null; d.u = null; } });
@@ -946,7 +998,8 @@ function openRackDialog(r) {
           ui.rackId = db.racks[0]?.id ?? null;
         });
       } else if (a === 'clear-all') {
-        if (!confirm('Delete ALL racks, devices and cables? (You can still Undo right after.)')) return;
+        if (!await ask('Every rack, shelf, device and cable is removed. You can still Undo right after.',
+          { title: 'Delete ALL data?', confirmText: 'Delete everything', danger: true })) return;
         dlg.close();
         mutate(() => { db = { version: 1, racks: [], shelves: [], devices: [], cables: [], library: db.library || [] }; ui.deviceId = null; ui.port = null; });
       }
@@ -1041,17 +1094,17 @@ function openDeviceDialog(d, defaults = {}) {
         f.u.value = sh ? 1 : r ? (firstFree(r, parseInt(f.height.value, 10) || 1, d?.id, f.mount.value) ?? '') : '';
       }
     },
-    onClick(e, f) {
+    async onClick(e, f) {
       if (e.target.closest('[data-dlg]')?.dataset.dlg !== 'delete-model') return;
       const m = curModel;
-      if (!confirm(`Remove “${m.model}” from your model library? Devices already using it keep their ports.`)) return;
+      if (!await ask('Devices already using it keep their ports.', { title: `Remove “${m.model}” from your model library?`, confirmText: 'Remove model', danger: true })) return;
       dlg.close();
       mutate(() => {
         db.library = db.library.filter((x) => x.id !== m.id);
         db.devices.forEach((x) => { if (x.templateId === m.id) x.templateId = null; });
       });
     },
-    onSubmit(f) {
+    async onSubmit(f) {
       const name = f.name.value.trim();
       const type = f.type.value;
       const height = parseInt(f.height.value, 10);
@@ -1068,16 +1121,19 @@ function openDeviceDialog(d, defaults = {}) {
           + (halfOk ? ` The ${halfOk} is free there: set Mounting to “${MOUNTS[halfOk]}”.` : '');
       }
       const ipDup = ipDupes(f.ip.value, d?.id);
-      if (ipDup.length && !confirm(`${f.ip.value.trim()} is already set on ${ipDup.map((x) => x.name).join(', ')}. Save anyway?`)) return 'Not saved: that IP is already in use.';
+      if (ipDup.length && !await ask(`${f.ip.value.trim()} is already set on ${ipDup.map((x) => x.name).join(', ')}.`, { title: 'Duplicate IP address', confirmText: 'Save anyway' })) {
+        return 'Not saved: that IP is already in use.';
+      }
       const portCount = Math.min(512, Math.max(0, parseInt(f.portCount.value, 10) || 0));
       const model = findModel(f.templateId.value);
       const modelChanged = (model?.id || null) !== (d?.templateId || null);
       let lost = [];
       if (d) {
-        lost = db.cables.filter((c) => [c.a, c.b].some((ep) => ep.d === d.id && (ep.p > portCount || (ep.s === 'rear' && type !== 'patch-panel'))));
+        lost = db.cables.filter((c) => [c.a, c.b].some((ep) => ep.d === d.id && (ep.p > portCount || (ep.s === 'rear' && type !== 'patch-panel'
+          && !((model && modelChanged ? model.ports : d.ports)?.[ep.p - 1]?.through)))));
         const msg = [modelChanged && model ? `Apply the ${model.model} port layout to this device (existing cables stay on the same port numbers).` : '',
           lost.length ? `${lost.length} cable(s) on ports that will no longer exist will be disconnected.` : ''].filter(Boolean).join('\n');
-        if (msg && !confirm(`${msg}\n\nContinue?`)) return 'Not saved.';
+        if (msg && !await ask(msg, { title: 'Save these changes?', confirmText: 'Save', danger: lost.length > 0 })) return 'Not saved.';
       }
       mutate(() => {
         const target = d || { id: uid('d'), portLabels: {}, ports: null, portRows: null };
@@ -1111,8 +1167,8 @@ function openDeviceDialog(d, defaults = {}) {
   });
 }
 
-function saveAsModel(d) {
-  const name = prompt('Save as a reusable model. Model name:', d.model || d.name);
+async function saveAsModel(d) {
+  const name = await askText('Save as a reusable model', d.model || d.name, { text: 'Model name:', confirmText: 'Save model' });
   if (!name?.trim()) return;
   mutate(() => {
     const ports = clone(ensurePorts(d));
@@ -1155,7 +1211,7 @@ function mergeLibraries(fromFile, current) {
  *                { "name": "eSATA", "kind": "other" } ] }
  * Each "ports" entry is one port, or "count" ports in a row ({n} in the name = port number, from "start" or 1).
  * Entries become separate groups on the faceplate unless you give each a "group" number yourself. */
-const KIND_ALIASES = { rj45: 'rj45', ethernet: 'rj45', copper: 'rj45', lan: 'rj45', sfp: 'sfp', 'sfp+': 'sfp', sfp28: 'sfp', qsfp: 'sfp', 'qsfp+': 'sfp', qsfp28: 'sfp', fiber: 'sfp', coax: 'coax', console: 'console', serial: 'console', usb: 'usb', 'usb-c': 'usb', power: 'power', other: 'other' };
+const KIND_ALIASES = { rj45: 'rj45', ethernet: 'rj45', copper: 'rj45', lan: 'rj45', sfp: 'sfp', 'sfp+': 'sfp', sfp28: 'sfp', qsfp: 'sfp', 'qsfp+': 'sfp', qsfp28: 'sfp', fiber: 'sfp', coax: 'coax', console: 'console', serial: 'console', usb: 'usb', 'usb-c': 'usb', hdmi: 'hdmi', power: 'power', other: 'other' };
 const TYPE_ALIASES = { pc: 'desktop', tower: 'desktop', computer: 'desktop', nas: 'storage', gateway: 'router', ap: 'other', 'access-point': 'other', patchpanel: 'patch-panel', panel: 'patch-panel' };
 const slug = (t) => String(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -1187,7 +1243,7 @@ function parseModel(raw) {
     const count = e.count == null ? 1 : parseInt(e.count, 10);
     if (!(count >= 1 && count <= 512)) return { error: `ports[${i}].count must be 1–512` };
     const kind = KIND_ALIASES[String(e.kind || 'rj45').toLowerCase()];
-    if (!kind) return { error: `ports[${i}].kind "${e.kind}" unknown (use rj45, sfp, coax, console, usb, power or other)` };
+    if (!kind) return { error: `ports[${i}].kind "${e.kind}" unknown (use rj45, sfp, coax, console, usb, hdmi, power or other)` };
     const group = explicitGroups ? Math.max(0, (parseInt(e.group, 10) || 0)) : i;
     if (e.rows && !Array.isArray(raw.rows)) rows[group] = Math.max(1, +e.rows || 1);
     const start = Number.isFinite(parseInt(e.start, 10)) ? parseInt(e.start, 10) : ports.length + 1;
@@ -1195,7 +1251,7 @@ function parseModel(raw) {
       const n = start + k;
       const base = String(e.name || '');
       const name = base.includes('{n}') ? base.replaceAll('{n}', n) : base && count > 1 ? `${base} ${n}` : base || `Port ${ports.length + 1}`;
-      ports.push(cleanPort({ name, kind, speed: e.speed, poe: e.poe, role: e.role, side: String(e.side || '').toLowerCase(), group }));
+      ports.push(cleanPort({ name, kind, speed: e.speed, poe: e.poe, role: e.role, side: String(e.side || '').toLowerCase(), through: e.through === true || e.keystone === true, group }));
     }
   }
   if (ports.length > 512) return { error: 'more than 512 ports' };
@@ -1246,13 +1302,14 @@ function compactModel(m) {
     const num = (p.name.match(/(\d+)(?!.*\d)/) || [])[1];
     const tpl = num ? p.name.replace(/(\d+)(?!.*\d)/, '{n}') : null;
     const same = last && tpl && last.name === tpl && last.kind === p.kind && (last.speed || '') === (p.speed || '') && (last.poe || '') === (p.poe || '')
-      && (last.role || '') === (p.role || '') && (last.side || '') === (p.side || '') && last.group === p.group && +num === last.start + last.count;
+      && (last.role || '') === (p.role || '') && (last.side || '') === (p.side || '') && !!last.through === !!p.through && last.group === p.group && +num === last.start + last.count;
     if (same) { last.count++; continue; }
     const e = { name: tpl || p.name, kind: p.kind };
     if (p.speed) e.speed = p.speed;
     if (p.poe) e.poe = p.poe;
     if (p.role) e.role = p.role;
     if (p.side) e.side = p.side;
+    if (p.through) e.through = true;
     e.group = p.group;
     if (tpl) { e.start = +num; e.count = 1; }
     ports.push(e);
@@ -1315,7 +1372,7 @@ function openModelsDialog(flash = null) {
       const r = importModels(txt);
       setTimeout(() => openModelsDialog(r));
     },
-    onClick(e) {
+    async onClick(e) {
       const b = e.target.closest('[data-dlg]');
       if (!b) return;
       const a = b.dataset.dlg;
@@ -1324,7 +1381,7 @@ function openModelsDialog(flash = null) {
       if (a === 'export-models') download(`racky-models-${today()}.json`, JSON.stringify({ models: (db.library || []).map(compactModel) }, null, 2), 'application/json');
       if (a === 'del-model') {
         const m = db.library.find((x) => x.id === b.dataset.id);
-        if (!m || !confirm(`Delete “${m.model}” from your models? Devices already using it keep their ports.`)) return;
+        if (!m || !await ask('Devices already using it keep their ports.', { title: `Delete “${m.model}” from your models?`, confirmText: 'Delete model', danger: true })) return;
         mutate(() => {
           db.library = db.library.filter((x) => x.id !== m.id);
           db.devices.forEach((x) => { if (x.templateId === m.id) x.templateId = null; });
@@ -1356,6 +1413,7 @@ function portOptions(devId, side, cableId, selP) {
   let pick = selP && selP <= d.portCount && !busy(selP) ? selP : null;
   let out = '';
   for (let p = 1; p <= d.portCount; p++) {
+    if (side === 'rear' && !portThrough(d, p)) continue;
     const b = busy(p);
     if (!b && pick == null) pick = p;
     const label = d.portLabels?.[p];
@@ -1389,6 +1447,7 @@ function openCableDialog(c, fromEp = null) {
     else if (kinds.includes('sfp')) t = kinds.every((x) => x === 'sfp') ? 'DAC' : 'Cat6a'; // SFP+ ↔ RJ45 implies a 10GBASE-T module
     else if (kinds.includes('power')) t = 'Power';
     else if (kinds.includes('usb')) t = 'USB';
+    else if (kinds.includes('hdmi')) t = 'HDMI';
     else if (kinds[0] && kinds[1]) t = 'Cat6';
     if (t) f.type.value = t;
   };
@@ -1398,7 +1457,7 @@ function openCableDialog(c, fromEp = null) {
     ${epPicker('b', 'End B', v.b, c?.id)}
     <div class="grid2">
       <label>Label<input name="label" value="${esc(v.label)}" ${fromEp || c ? 'autofocus' : ''}></label>
-      <label>Type<select name="type">${types.map((t) => `<option ${t === v.type ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+      <label>Type<select name="type">${types.map((t) => `<option value="${esc(t)}" ${t === v.type ? 'selected' : ''}>${esc(t)}${CABLE_SPEEDS[t] ? ` · ${CABLE_SPEEDS[t]}` : ''}</option>`).join('')}</select></label>
       <div class="span2 field">Color<div class="swatches">${swatches}<input type="color" name="color" value="${esc(v.color)}" title="Custom color"></div></div>
       <label>Length<input name="length" value="${esc(v.length)}" placeholder="e.g. 1m, 3ft"></label>
       <label>Notes<input name="notes" value="${esc(v.notes)}"></label>
@@ -1430,7 +1489,7 @@ function openCableDialog(c, fromEp = null) {
       const ep = (k) => {
         const d = dev(f[`${k}_d`].value);
         const p = parseInt(f[`${k}_p`].value, 10);
-        return d && p ? { d: d.id, p, s: hasRear(d) ? f[`${k}_s`].value : 'front' } : null;
+        return d && p ? { d: d.id, p, s: portThrough(d, p) ? f[`${k}_s`].value : 'front' } : null;
       };
       const A = ep('a');
       const B = ep('b');
@@ -1512,10 +1571,13 @@ const actions = {
       ui.deviceId = copy.id; ui.port = null;
     });
   },
-  'delete-device': (el) => {
+  'delete-device': async (el) => {
     const d = dev(el.dataset.id);
+    if (!d) return;
     const n = cablesOf(d.id).length;
-    if (!confirm(`Delete “${d.name}”?${n ? ` ${n} connected cable(s) will be removed too.` : ''}`)) return;
+    if (!await ask(n ? `${n} connected cable(s) will be removed too. You can Undo with Ctrl/Cmd+Z.` : 'You can Undo with Ctrl/Cmd+Z.',
+      { title: `Delete “${d.name}”?`, confirmText: 'Delete', danger: true })) return;
+    if (!dev(d.id)) return;
     mutate(() => {
       db.cables = db.cables.filter((c) => c.a.d !== d.id && c.b.d !== d.id);
       unshelve(d);
@@ -1564,7 +1626,7 @@ function showPortHover(el) {
   const d = dev(el.dataset.pd);
   const p = Number(el.dataset.pp);
   if (!d) return;
-  const sides = hasRear(d) ? ['front', 'rear'] : ['front'];
+  const sides = portThrough(d, p) ? ['front', 'rear'] : ['front'];
   const links = sides.map((s) => ({ s, c: cableAt(d.id, p, s) })).filter((x) => x.c);
   if (!links.length) return;
   // the device block's own title would pop up over ours; park it while hovering
@@ -1583,7 +1645,7 @@ function showPortHover(el) {
     if (hits.length) hits.forEach((x) => x.classList.add('hl-peer'));
     else document.querySelectorAll(`.dev[data-id="${o.d}"], .chip[data-id="${o.d}"], .sitem[data-id="${o.d}"]`).forEach((x) => x.classList.add('hl-peer'));
     return `<div class="pt-row"><span class="swatch" style="background:${esc(c.color)}"></span>
-      ${hasRear(d) ? `<span class="muted">${s === 'front' ? 'Front' : 'Rear'} →</span> ` : '→ '}<b>${esc(epText(o))}</b>${where}
+      ${portThrough(d, p) ? `<span class="muted">${s === 'front' ? 'Front' : 'Rear'} →</span> ` : '→ '}<b>${esc(epText(o))}</b>${where}
       <div class="muted">${esc(cableDesc(c))}</div></div>`;
   }).join('');
   el.classList.add('hl-self');
@@ -1638,15 +1700,16 @@ document.addEventListener('change', (e) => {
     const file = e.target.files[0];
     e.target.value = '';
     if (!file) return;
-    file.text().then((txt) => {
+    file.text().then(async (txt) => {
       let raw = null, data;
       try { raw = JSON.parse(txt); data = Array.isArray(raw?.racks) ? normalize(raw) : null; } catch { data = null; }
       if (!data && raw && modelsFromJson(raw)) { openModelsDialog(importModels(txt, `“${file.name}”`)); return; }
-      if (!data) { alert('That file is not a valid Racky export or models file.'); return; }
+      if (!data) { await tell('That file is not a valid Racky export or models file.', { title: 'Can’t import' }); return; }
       const merged = mergeLibraries(data.library, db.library);
       const n = data.library.length;
-      if (!confirm(`Replace all current data with ${data.racks.length} rack(s), ${data.shelves.length} shelf/shelves, ${data.devices.length} device(s) and ${data.cables.length} cable(s) from “${file.name}”?\n\n`
-        + `Custom device models: ${n} from the file${merged.kept ? `, plus ${merged.kept} of yours that the file doesn't have (kept)` : ''}.`)) return;
+      if (!await ask(`${data.racks.length} rack(s), ${data.shelves.length} shelf/shelves, ${data.devices.length} device(s) and ${data.cables.length} cable(s) from “${file.name}”.\n\n`
+        + `Custom device models: ${n} from the file${merged.kept ? `, plus ${merged.kept} of yours that the file doesn't have (kept)` : ''}.`,
+        { title: 'Replace all current data?', confirmText: 'Replace', danger: true })) return;
       mutate(() => { db = { ...data, library: merged.library }; ui.deviceId = null; ui.port = null; ui.rackId = data.racks[0]?.id ?? null; });
     });
     return;
@@ -1660,7 +1723,10 @@ document.addEventListener('change', (e) => {
     if (field === 'group') val = Math.max(0, (parseInt(val, 10) || 1) - 1);
     mutate(() => {
       const def = ensurePorts(d)[p - 1];
-      if ((val === '' && (field === 'poe' || field === 'role')) || (field === 'side' && val !== 'rear')) delete def[field];
+      if (field === 'through') {
+        if (val === 'yes') def.through = true;
+        else { delete def.through; db.cables = db.cables.filter((c) => !sameEp(c.a, { d: d.id, p, s: 'rear' }) && !sameEp(c.b, { d: d.id, p, s: 'rear' })); }
+      } else if ((val === '' && (field === 'poe' || field === 'role')) || (field === 'side' && val !== 'rear')) delete def[field];
       else def[field] = val;
     });
     return;
@@ -1691,13 +1757,17 @@ document.addEventListener('input', (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (dlg.open) return;
+  if (dlg.open || swalOpen()) return;
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
   if (e.key === 'Enter' && (e.target.dataset?.portLabel || e.target.dataset?.devIp)) { e.target.blur(); return; }
   if (typing) return;
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); (e.shiftKey ? redo : undo)(); return; }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
   if (e.key === 'Escape' && ui.deviceId) { ui.deviceId = null; ui.port = null; render(); }
+  if ((e.key === 'Backspace' || e.key === 'Delete') && ui.deviceId && dev(ui.deviceId) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    e.preventDefault();
+    actions['delete-device']({ dataset: { id: ui.deviceId } });
+  }
 });
 
 document.addEventListener('toggle', (e) => {

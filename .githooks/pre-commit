@@ -1,15 +1,44 @@
 #!/bin/sh
-# Bump the patch version when a commit changes app files, unless VERSION is already part of the commit
-# (bump it yourself with `node scripts/version.mjs minor` for bigger releases). Skip once with: git commit --no-verify
+# Racky version stamping: plain sh + sed, no Node or build step.
+# The version lives in index.html: <meta name="app-version" content="1.2.3">.
+# On each commit that changes app files, this bumps the patch number (1.2.3 -> 1.2.4) unless you already
+# changed the version yourself in this commit. Then, in every .html page at the top level, it sets the
+# app-version meta tag and ?v=<version> on each local .js/.css file, so browsers fetch the new files instead
+# of cached ones. When the version changes, the changelog's "Unreleased" heading becomes "<version> <date>".
+# Skip once with: git commit --no-verify
 set -e
+HTML=index.html
 staged=$(git diff --cached --name-only --diff-filter=ACMRD)
 [ -z "$staged" ] && exit 0
+[ -f "$HTML" ] || exit 0
 
-app_changed=$(printf '%s\n' "$staged" | grep -Ev '^(VERSION|README\.md|\.githooks/|scripts/|\.gitignore|docker-compose\.yml)' || true)
-version_staged=$(printf '%s\n' "$staged" | grep -x 'VERSION' || true)
-
-if [ -n "$app_changed" ] && [ -z "$version_staged" ]; then
-  node scripts/version.mjs patch
-  git add VERSION index.html
+ver_of() { sed -n 's/.*<meta name="app-version" content="\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)".*/\1/p' | head -n 1; }
+cur=$(ver_of < "$HTML")
+if [ -z "$cur" ]; then
+  echo "pre-commit: $HTML has no <meta name=\"app-version\" content=\"x.y.z\">" >&2
+  exit 1
 fi
-node scripts/version.mjs check
+old=$(git show "HEAD:$HTML" 2>/dev/null | ver_of || true)
+
+# files whose changes don't need a new version
+app_changed=$(printf '%s\n' "$staged" | grep -Ev '^(README\.md|changelog\.html|\.gitignore|docker-compose\.yml|session)$|^\.githooks/' || true)
+new=$cur
+if [ -n "$app_changed" ] && [ "$cur" = "$old" ]; then
+  new=$(echo "$cur" | awk -F. '{ printf "%d.%d.%d", $1, $2, $3 + 1 }')
+fi
+today=$(date +%Y-%m-%d)
+
+for f in *.html; do
+  [ -f "$f" ] || continue
+  tmp="$f.tmp.$$"
+  # local paths only: http:, data: and //cdn references are left alone
+  set -- -e "s#(<meta name=\"app-version\" content=\")[^\"]*\"#\\1$new\"#" \
+         -e "s#((src|href)=\")([^\":?\#/][^\":?\#]*\.(js|css))(\?v=[^\"]*)?\"#\\1\\3?v=$new\"#g"
+  if [ -n "$old" ] && [ "$new" != "$old" ]; then
+    set -- "$@" -e "s#<h2 id=\"unreleased\">Unreleased</h2>#<h2 id=\"v$new\">$new <time datetime=\"$today\">$today</time></h2>#"
+  fi
+  sed -E "$@" "$f" > "$tmp"
+  if cmp -s "$f" "$tmp"; then rm -f "$tmp"; else mv "$tmp" "$f"; git add "$f"; fi
+done
+[ "$new" != "$cur" ] && echo "Racky version $cur -> $new"
+exit 0

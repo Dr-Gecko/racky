@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="app-version" content="1.0.4">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Racky · Changelog</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='2' y='1' width='12' height='14' rx='1.5' fill='%231f2329'/><rect x='4' y='3' width='8' height='2' fill='%235b8cff'/><rect x='4' y='7' width='8' height='2' fill='%2322a06b'/><rect x='4' y='11' width='8' height='2' fill='%23e8a33d'/></svg>">
+  <link rel="stylesheet" href="style.css?v=1.0.4">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="index.html"><span class="logo"></span>Racky</a>
+    <div class="spacer"></div>
+    <a class="back" href="index.html">← Back to Racky</a>
+  </header>
+  <main class="changelog">
+    <article>
+      <h1>Changelog</h1>
+      <p class="muted">What changed in each version of Racky. The version you're running is shown in the footer.</p>
+
+      <!-- New changes go in the "Unreleased" section. When a commit bumps the version, the pre-commit hook
+           renames that heading to the new version and today's date. Add a fresh Unreleased section after that. -->
+      <section class="release">
+        <h2 id="v1.0.4">1.0.4 <time datetime="2026-12-23">2026-12-23</time></h2>
+        <ul>
+          <li><b>HDMI ports</b>: HDMI is a connector type under Port hardware, and a cable connected to an HDMI port defaults to the HDMI cable type.</li>
+          <li><b>Cable speeds</b>: the cable Type dropdown shows each type's typical top speed (Cat6 · 10G up to 55 m, Cat8 · 40G up to 30 m…).</li>
+          <li><b>Firewalla Gold Rack Mount</b> models: a Gold Plus SFP or Gold Plus in the 1U mount, laid out as 8 keystone slots, the Firewalla, then 8 more.</li>
+          <li><b>Pass-through ports on any device</b>: keystone slots have a front and a rear like patch panel ports, and path traces go through them. Turn it on for any port under Port hardware.</li>
+          <li><b>Delete with the keyboard</b>: select a device and press Backspace or Delete.</li>
+          <li><b>New confirmation dialogs</b> (SweetAlert2, bundled in <code>vendor/</code>): press Enter to confirm or Escape to cancel. Prompts and error messages use the same style.</li>
+          <li><b>Changelog page</b>: open it from the version number in the footer.</li>
+          <li>The version is now set in <code>index.html</code>. Racky is still plain static files, with no Node or build step: a small shell git hook bumps the version and updates the <code>?v=</code> on every file.</li>
+        </ul>
+      </section>
+
+      <section class="release">
+        <h2 id="v1.0.1">1.0.1 <time datetime="2026-12-08">2026-12-08</time></h2>
+        <ul>
+          <li>Docker uses nginx's default settings again. Browsers get updated files through the <code>?v=</code> version in each file's URL.</li>
+        </ul>
+      </section>
+
+      <section class="release">
+        <h2 id="v1.0.0">1.0.0 <time datetime="2026-12-08">2026-12-08</time></h2>
+        <ul>
+          <li><b>Front and rear views</b>: switch the rack between Front, Rear and Both (side by side). The rear is drawn as seen from behind.</li>
+          <li><b>Half-depth mounting</b>: devices can be full depth or half depth on the front or rear rails. A front device and a rear device can share a U.</li>
+          <li><b>Port sides</b>: each port is on the front or rear of its device. Each view shows the ports facing you, and patch panels show their rear cables on the rear view.</li>
+          <li><b>IP addresses</b> on devices: shown on faceplates and shelves, editable in the device panel, sortable in the Devices table, with duplicates flagged.</li>
+          <li>UniFi USW Pro Max 16: its 16 RJ45 ports are now drawn in a single row, like the real front panel.</li>
+          <li>Version numbers: every file is loaded with <code>?v=</code> so browsers pick up updates.</li>
+          <li>Footer with the version, copyright and a link to the GitHub repository.</li>
+        </ul>
+      </section>
+
+      <section class="release">
+        <h2 id="initial">Initial release <time datetime="2026-11-14">2026-11-14</time></h2>
+        <ul>
+          <li>Rack elevations with drag and drop, shelves beside the rack, and 0U / off-rack areas.</li>
+          <li>Device model library with real port layouts, plus your own custom models (JSON import and export).</li>
+          <li>Patch panels with front and rear ports, cables, and path tracing through panels.</li>
+          <li>Device and cable tables with CSV export, JSON backup and restore, and undo / redo.</li>
+        </ul>
+      </section>
+    </article>
+  </main>
+  <footer class="foot">
+    <a class="ver-link" href="changelog.html" title="What's new: changelog">Racky <span id="appVersion" class="ver"></span></a>
+    <span class="copy">© <span id="copyYear"></span> Dr-Gecko</span>
+    <a class="gh" href="https://github.com/Dr-Gecko/racky" target="_blank" rel="noopener" title="Racky on GitHub: source and self-hosting" aria-label="Racky on GitHub">
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+    </a>
+  </footer>
+  <script>
+    document.getElementById('appVersion').textContent = 'v' + (document.querySelector('meta[name="app-version"]')?.content || 'dev');
+    document.getElementById('copyYear').textContent = new Date().getFullYear();
+  </script>
+</body>
+</html>

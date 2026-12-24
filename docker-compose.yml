@@ -11,8 +11,10 @@ services:
       - "8080:80"
     volumes:
       - ./index.html:/usr/share/nginx/html/index.html:ro
+      - ./changelog.html:/usr/share/nginx/html/changelog.html:ro
       - ./app.js:/usr/share/nginx/html/app.js:ro
       - ./style.css:/usr/share/nginx/html/style.css:ro
+      - ./vendor:/usr/share/nginx/html/vendor:ro
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
       interval: 30s
